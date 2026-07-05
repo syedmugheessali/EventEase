@@ -1,0 +1,23 @@
+@page "/"
+@inject EventService EventService
+
+<PageTitle>EventEase - Home</PageTitle>
+
+<h1>Upcoming Events</h1>
+<p>Browse upcoming events below. Click "Edit Event" on any card to try out two-way data binding.</p>
+
+<div class="event-list">
+    @foreach (var evt in EventService.GetEvents())
+    {
+        <EventCard Event="evt" EventChanged="@((updated) => OnEventUpdated(updated))" />
+    }
+</div>
+
+@code {
+    private void OnEventUpdated(EventItem? updated)
+    {
+        // In a real app this would persist changes (DB/API call).
+        // Here the in-memory EventService list is already updated by reference,
+        // so this handler mainly exists to show the two-way binding round-trip.
+    }
+}

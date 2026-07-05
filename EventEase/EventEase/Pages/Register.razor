@@ -1,0 +1,105 @@
+@page "/register"
+@inject EventService EventService
+@inject EventSessionState SessionState
+@inject NavigationManager NavManager
+
+<PageTitle>EventEase - Register</PageTitle>
+
+<h1>Event Registration</h1>
+
+@if (_submitted)
+{
+    <div class="alert-success">
+        <p>Thanks, @_registration.FullName! You're registered for <strong>@_selectedEventName</strong>.</p>
+        <button class="btn-toggle" @onclick="RegisterAnother">Register for another event</button>
+    </div>
+}
+else
+{
+    <EditForm Model="_registration" OnValidSubmit="HandleValidSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="form-field">
+            <label for="eventSelect">Select Event</label>
+            <InputSelect id="eventSelect" @bind-Value="_registration.EventId">
+                <option value="0">-- Choose an event --</option>
+                @foreach (var evt in EventService.GetEvents())
+                {
+                    <option value="@evt.Id">@evt.Name (@evt.Date.ToString("MMM d"))</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="@(() => _registration.EventId)" />
+        </div>
+
+        <div class="form-field">
+            <label for="fullName">Full Name</label>
+            <InputText id="fullName" @bind-Value="_registration.FullName" />
+            <ValidationMessage For="@(() => _registration.FullName)" />
+        </div>
+
+        <div class="form-field">
+            <label for="email">Email</label>
+            <InputText id="email" @bind-Value="_registration.Email" />
+            <ValidationMessage For="@(() => _registration.Email)" />
+        </div>
+
+        <div class="form-field">
+            <label for="phone">Phone</label>
+            <InputText id="phone" @bind-Value="_registration.Phone" />
+            <ValidationMessage For="@(() => _registration.Phone)" />
+        </div>
+
+        <div class="form-field">
+            <label for="seats">Number of Seats</label>
+            <InputNumber id="seats" @bind-Value="_registration.NumberOfSeats" />
+            <ValidationMessage For="@(() => _registration.NumberOfSeats)" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(_duplicateError))
+        {
+            <p class="alert-error">@_duplicateError</p>
+        }
+
+        <button type="submit" class="btn-primary">Submit Registration</button>
+    </EditForm>
+}
+
+@code {
+    private Registration _registration = new();
+    private bool _submitted = false;
+    private string _selectedEventName = string.Empty;
+    private string _duplicateError = string.Empty;
+
+    private void HandleValidSubmit()
+    {
+        _duplicateError = string.Empty;
+
+        // Extra validation beyond DataAnnotations: prevent duplicate
+        // registration for the same event with the same email, and
+        // guard against the "no event selected" case (routing/input edge case).
+        if (_registration.EventId == 0)
+        {
+            _duplicateError = "Please select a valid event.";
+            return;
+        }
+
+        if (SessionState.IsAlreadyRegistered(_registration.EventId, _registration.Email))
+        {
+            _duplicateError = "You're already registered for this event with this email.";
+            return;
+        }
+
+        var evt = EventService.GetEventById(_registration.EventId);
+        _selectedEventName = evt?.Name ?? "the selected event";
+
+        SessionState.AddRegistration(_registration);
+        _submitted = true;
+    }
+
+    private void RegisterAnother()
+    {
+        _registration = new Registration();
+        _submitted = false;
+    }
+}

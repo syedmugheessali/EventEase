@@ -1,0 +1,59 @@
+@page "/attendance"
+@inject EventService EventService
+
+<PageTitle>EventEase - Attendance Tracker</PageTitle>
+
+<h1>Attendance Tracker</h1>
+<p>Check in attendees as they arrive at each event. Check-ins are blocked once an event reaches capacity.</p>
+
+<table class="attendance-table">
+    <thead>
+        <tr>
+            <th>Event</th>
+            <th>Date</th>
+            <th>Checked In</th>
+            <th>Capacity</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var evt in EventService.GetEvents())
+        {
+            <tr>
+                <td>@evt.Name</td>
+                <td>@evt.Date.ToString("MMM d, yyyy")</td>
+                <td>@evt.AttendeesCheckedIn</td>
+                <td>@evt.Capacity</td>
+                <td>
+                    @if (evt.AttendeesCheckedIn >= evt.Capacity)
+                    {
+                        <span class="badge-full">Full</span>
+                    }
+                    else
+                    {
+                        <button class="btn-secondary" @onclick="() => CheckIn(evt.Id)">
+                            Check In Attendee
+                        </button>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <p class="alert-info">@_message</p>
+}
+
+@code {
+    private string _message = string.Empty;
+
+    private void CheckIn(int eventId)
+    {
+        var success = EventService.CheckInAttendee(eventId);
+        _message = success
+            ? "Attendee checked in successfully."
+            : "This event has reached full capacity.";
+    }
+}

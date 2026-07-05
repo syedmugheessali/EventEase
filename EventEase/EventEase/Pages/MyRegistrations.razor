@@ -1,0 +1,38 @@
+@page "/my-registrations"
+@inject EventSessionState SessionState
+@inject EventService EventService
+@implements IDisposable
+
+<PageTitle>EventEase - My Registrations</PageTitle>
+
+<h1>My Registrations</h1>
+<p>This list is scoped to your current session (state management via a scoped service).</p>
+
+@if (!SessionState.MyRegistrations.Any())
+{
+    <p>You haven't registered for any events yet.</p>
+}
+else
+{
+    <ul class="registration-list">
+        @foreach (var reg in SessionState.MyRegistrations)
+        {
+            var evt = EventService.GetEventById(reg.EventId);
+            <li>
+                <strong>@evt?.Name</strong> — @reg.FullName (@reg.NumberOfSeats seat(s))
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        SessionState.OnChange += StateHasChanged;
+    }
+
+    public void Dispose()
+    {
+        SessionState.OnChange -= StateHasChanged;
+    }
+}
