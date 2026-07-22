@@ -1,105 +1,30 @@
 @page "/register"
 @inject EventService EventService
 @inject EventSessionState SessionState
-@inject NavigationManager NavManager
 
-<PageTitle>EventEase - Register</PageTitle>
-
-<h1>Event Registration</h1>
-
-@if (_submitted)
-{
-    <div class="alert-success">
-        <p>Thanks, @_registration.FullName! You're registered for <strong>@_selectedEventName</strong>.</p>
-        <button class="btn-toggle" @onclick="RegisterAnother">Register for another event</button>
-    </div>
-}
-else
-{
-    <EditForm Model="_registration" OnValidSubmit="HandleValidSubmit">
-        <DataAnnotationsValidator />
-        <ValidationSummary />
-
-        <div class="form-field">
-            <label for="eventSelect">Select Event</label>
-            <InputSelect id="eventSelect" @bind-Value="_registration.EventId">
-                <option value="0">-- Choose an event --</option>
-                @foreach (var evt in EventService.GetEvents())
-                {
-                    <option value="@evt.Id">@evt.Name (@evt.Date.ToString("MMM d"))</option>
-                }
-            </InputSelect>
-            <ValidationMessage For="@(() => _registration.EventId)" />
-        </div>
-
-        <div class="form-field">
-            <label for="fullName">Full Name</label>
-            <InputText id="fullName" @bind-Value="_registration.FullName" />
-            <ValidationMessage For="@(() => _registration.FullName)" />
-        </div>
-
-        <div class="form-field">
-            <label for="email">Email</label>
-            <InputText id="email" @bind-Value="_registration.Email" />
-            <ValidationMessage For="@(() => _registration.Email)" />
-        </div>
-
-        <div class="form-field">
-            <label for="phone">Phone</label>
-            <InputText id="phone" @bind-Value="_registration.Phone" />
-            <ValidationMessage For="@(() => _registration.Phone)" />
-        </div>
-
-        <div class="form-field">
-            <label for="seats">Number of Seats</label>
-            <InputNumber id="seats" @bind-Value="_registration.NumberOfSeats" />
-            <ValidationMessage For="@(() => _registration.NumberOfSeats)" />
-        </div>
-
-        @if (!string.IsNullOrEmpty(_duplicateError))
-        {
-            <p class="alert-error">@_duplicateError</p>
-        }
-
-        <button type="submit" class="btn-primary">Submit Registration</button>
+<PageTitle>Register | EventEase</PageTitle>
+<header class="page-heading compact"><div><p class="eyebrow">Attendee workflow</p><h1>Reserve a seat.</h1></div><p>Choose an available event and submit validated registration details.</p></header>
+<section class="panel narrow-panel" aria-busy="@_loading">
+@if (_loading) { <p class="state-card" role="status">Loading available events…</p> }
+else if (_events.Count == 0) { <div class="state-card"><strong>No events are available</strong><span>An event must be created before registration can open.</span><a href="/">Manage events</a></div> }
+else if (_submitted) { <div class="alert-success"><strong>Registration saved</strong><p>Thanks, @_registration.FullName. Your registration for @_selectedEventName is stored in SQLite.</p><button class="btn-secondary" @onclick="RegisterAnother">Register for another event</button></div> }
+else {
+    <EditForm Model="_registration" OnValidSubmit="HandleValidSubmitAsync">
+        <DataAnnotationsValidator /><ValidationSummary />
+        <div class="form-field"><label for="event-select">Event</label><InputSelect id="event-select" @bind-Value="_registration.EventId"><option value="0">Choose an event</option>@foreach (var item in _events) { <option value="@item.Id">@item.Name — @item.Date.ToString("MMM d")</option> }</InputSelect><ValidationMessage For="@(() => _registration.EventId)" /></div>
+        <div class="form-field"><label for="full-name">Full name</label><InputText id="full-name" autocomplete="name" @bind-Value="_registration.FullName" /><ValidationMessage For="@(() => _registration.FullName)" /></div>
+        <div class="form-field"><label for="email">Email</label><InputText id="email" type="email" autocomplete="email" @bind-Value="_registration.Email" /><ValidationMessage For="@(() => _registration.Email)" /></div>
+        <div class="form-field"><label for="phone">Phone</label><InputText id="phone" type="tel" autocomplete="tel" @bind-Value="_registration.Phone" /><ValidationMessage For="@(() => _registration.Phone)" /></div>
+        <div class="form-field"><label for="seats">Seats</label><InputNumber id="seats" @bind-Value="_registration.NumberOfSeats" /><ValidationMessage For="@(() => _registration.NumberOfSeats)" /></div>
+        @if (!string.IsNullOrWhiteSpace(_message)) { <p class="alert-error" role="alert">@_message</p> }
+        <button type="submit" class="btn-primary" disabled="@_saving">@(_saving ? "Saving…" : "Save registration")</button>
     </EditForm>
 }
+</section>
 
 @code {
-    private Registration _registration = new();
-    private bool _submitted = false;
-    private string _selectedEventName = string.Empty;
-    private string _duplicateError = string.Empty;
-
-    private void HandleValidSubmit()
-    {
-        _duplicateError = string.Empty;
-
-        // Extra validation beyond DataAnnotations: prevent duplicate
-        // registration for the same event with the same email, and
-        // guard against the "no event selected" case (routing/input edge case).
-        if (_registration.EventId == 0)
-        {
-            _duplicateError = "Please select a valid event.";
-            return;
-        }
-
-        if (SessionState.IsAlreadyRegistered(_registration.EventId, _registration.Email))
-        {
-            _duplicateError = "You're already registered for this event with this email.";
-            return;
-        }
-
-        var evt = EventService.GetEventById(_registration.EventId);
-        _selectedEventName = evt?.Name ?? "the selected event";
-
-        SessionState.AddRegistration(_registration);
-        _submitted = true;
-    }
-
-    private void RegisterAnother()
-    {
-        _registration = new Registration();
-        _submitted = false;
-    }
+    private Registration _registration = new(); private List<EventItem> _events = []; private bool _loading=true; private bool _saving; private bool _submitted; private string _selectedEventName=""; private string _message="";
+    protected override async Task OnInitializedAsync() { try { _events = await EventService.GetEventsAsync(); } catch { _message="Events could not be loaded."; } finally { _loading=false; } }
+    private async Task HandleValidSubmitAsync() { _saving=true; _message=""; try { var saved=await EventService.CreateRegistrationAsync(_registration); SessionState.AddRegistration(saved.Id); _selectedEventName=_events.First(item=>item.Id==saved.EventId).Name; _submitted=true; } catch(Exception exception) { _message=exception.Message; } finally { _saving=false; } }
+    private void RegisterAnother() { _registration=new Registration(); _submitted=false; _message=""; }
 }

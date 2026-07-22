@@ -1,38 +1,15 @@
 @page "/my-registrations"
 @inject EventSessionState SessionState
 @inject EventService EventService
+@inject IJSRuntime JavaScript
 @implements IDisposable
 
-<PageTitle>EventEase - My Registrations</PageTitle>
-
-<h1>My Registrations</h1>
-<p>This list is scoped to your current session (state management via a scoped service).</p>
-
-@if (!SessionState.MyRegistrations.Any())
-{
-    <p>You haven't registered for any events yet.</p>
-}
-else
-{
-    <ul class="registration-list">
-        @foreach (var reg in SessionState.MyRegistrations)
-        {
-            var evt = EventService.GetEventById(reg.EventId);
-            <li>
-                <strong>@evt?.Name</strong> — @reg.FullName (@reg.NumberOfSeats seat(s))
-            </li>
-        }
-    </ul>
-}
-
-@code {
-    protected override void OnInitialized()
-    {
-        SessionState.OnChange += StateHasChanged;
-    }
-
-    public void Dispose()
-    {
-        SessionState.OnChange -= StateHasChanged;
-    }
-}
+<PageTitle>My Registrations | EventEase</PageTitle>
+<header class="page-heading compact"><div><p class="eyebrow">Current session</p><h1>My registrations.</h1></div><p>Review or remove registrations created during this browser session.</p></header>
+<section class="panel" aria-busy="@_loading">
+@if (_loading) { <p class="state-card" role="status">Loading registrations…</p> }
+else if (_registrations.Count == 0) { <div class="state-card"><strong>No registrations in this session</strong><span>Register for an event to see it here.</span><a href="register">Open registration</a></div> }
+else { <div class="registration-list">@foreach(var item in _registrations){<article><div><span>@item.Event?.Date.ToString("MMM d")</span><h2>@item.Event?.Name</h2><p>@item.FullName · @item.NumberOfSeats seat@(item.NumberOfSeats == 1 ? "" : "s")</p></div><button class="btn-danger" @onclick="()=>DeleteAsync(item)">Cancel registration</button></article>}</div> }
+@if(!string.IsNullOrWhiteSpace(_message)){<p class="alert-error" role="alert">@_message</p>}
+</section>
+@code { private List<Registration> _registrations=[];private bool _loading=true;private string _message="";protected override async Task OnInitializedAsync(){SessionState.OnChange+=OnSessionChanged;await LoadAsync();}private async void OnSessionChanged(){await LoadAsync();await InvokeAsync(StateHasChanged);}private async Task LoadAsync(){_loading=true;try{_registrations=await EventService.GetRegistrationsAsync(SessionState.RegistrationIds);_message="";}catch{_message="Registrations could not be loaded.";}finally{_loading=false;}}private async Task DeleteAsync(Registration item){if(!await JavaScript.InvokeAsync<bool>("confirm",$"Cancel registration for {item.Event?.Name}?"))return;try{await EventService.DeleteRegistrationAsync(item.Id);SessionState.RemoveRegistration(item.Id);}catch{_message="The registration could not be removed.";}}public void Dispose()=>SessionState.OnChange-=OnSessionChanged;}

@@ -1,11 +1,3 @@
-@* 
-    EventCard.razor
-    Foundational component generated with Copilot assistance.
-    Demonstrates two-way data binding: parent passes an EventItem down via
-    @bind-Event, and any edits made inside this card (e.g. via EditEvent)
-    flow back up to the parent automatically.
-*@
-
 <div class="event-card">
     @if (Event is not null)
     {
@@ -18,45 +10,16 @@
             <li><strong>Capacity:</strong> @Event.AttendeesCheckedIn / @Event.Capacity checked in</li>
         </ul>
 
-        @if (ShowEditFields)
-        {
-            <div class="event-edit-fields">
-                <label>Name:
-                    <input @bind="Event.Name" @bind:event="oninput" />
-                </label>
-                <label>Location:
-                    <input @bind="Event.Location" @bind:event="oninput" />
-                </label>
-                <label>Capacity:
-                    <input type="number" @bind="Event.Capacity" @bind:event="oninput" min="1" />
-                </label>
-            </div>
-        }
-
-        <button class="btn-toggle" @onclick="ToggleEdit">
-            @(ShowEditFields ? "Done Editing" : "Edit Event")
-        </button>
+        <div class="card-actions">
+            <button class="btn-secondary" @onclick="() => OnEdit.InvokeAsync(Event)">Edit event</button>
+            <button class="btn-danger" @onclick="() => OnDelete.InvokeAsync(Event)">Delete</button>
+        </div>
     }
 </div>
 
 @code {
-    // Two-way bindable parameter: parent can use <EventCard @bind-Event="someEvent" />
     [Parameter]
     public EventItem? Event { get; set; }
-
-    [Parameter]
-    public EventCallback<EventItem?> EventChanged { get; set; }
-
-    private bool ShowEditFields { get; set; } = false;
-
-    private async Task ToggleEdit()
-    {
-        ShowEditFields = !ShowEditFields;
-
-        // Propagate any edits back up to the parent component.
-        if (!ShowEditFields)
-        {
-            await EventChanged.InvokeAsync(Event);
-        }
-    }
+    [Parameter] public EventCallback<EventItem> OnEdit { get; set; }
+    [Parameter] public EventCallback<EventItem> OnDelete { get; set; }
 }

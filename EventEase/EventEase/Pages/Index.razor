@@ -1,23 +1,83 @@
 @page "/"
 @inject EventService EventService
+@inject IJSRuntime JavaScript
 
-<PageTitle>EventEase - Home</PageTitle>
+<PageTitle>Manage Events | EventEase</PageTitle>
 
-<h1>Upcoming Events</h1>
-<p>Browse upcoming events below. Click "Edit Event" on any card to try out two-way data binding.</p>
+<header class="page-heading">
+    <div><p class="eyebrow">Event operations</p><h1>Plan events with<br/><em>clarity.</em></h1></div>
+    <p>Create, update, find, and manage events backed by a local SQLite database.</p>
+</header>
 
-<div class="event-list">
-    @foreach (var evt in EventService.GetEvents())
-    {
-        <EventCard Event="evt" EventChanged="@((updated) => OnEventUpdated(updated))" />
-    }
+<section class="summary-strip" aria-label="Event summary">
+    <div><span>Events shown</span><strong>@_events.Count</strong></div>
+    <div><span>Total capacity</span><strong>@_events.Sum(item => item.Capacity)</strong></div>
+    <div><span>Checked in</span><strong>@_events.Sum(item => item.AttendeesCheckedIn)</strong></div>
+</section>
+
+<div class="management-grid">
+    <section class="panel" aria-labelledby="event-form-title">
+        <div class="section-title"><span>01</span><div><p>Event details</p><h2 id="event-form-title">@(_draft.Id == 0 ? "Create event" : "Edit event")</h2></div></div>
+        <EditForm Model="_draft" OnValidSubmit="SaveEventAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <div class="form-field"><label for="event-name">Event name</label><InputText id="event-name" @bind-Value="_draft.Name" /><ValidationMessage For="@(() => _draft.Name)" /></div>
+            <div class="form-field"><label for="description">Description</label><InputTextArea id="description" @bind-Value="_draft.Description" /><ValidationMessage For="@(() => _draft.Description)" /></div>
+            <div class="form-row">
+                <div class="form-field"><label for="event-date">Date</label><InputDate id="event-date" @bind-Value="_draft.Date" /><ValidationMessage For="@(() => _draft.Date)" /></div>
+                <div class="form-field"><label for="capacity">Capacity</label><InputNumber id="capacity" @bind-Value="_draft.Capacity" /><ValidationMessage For="@(() => _draft.Capacity)" /></div>
+            </div>
+            <div class="form-field"><label for="location">Location</label><InputText id="location" @bind-Value="_draft.Location" /><ValidationMessage For="@(() => _draft.Location)" /></div>
+            <div class="form-actions"><button class="btn-primary" type="submit" disabled="@_saving">@(_saving ? "Saving…" : _draft.Id == 0 ? "Create event" : "Save changes")</button>@if (_draft.Id != 0) { <button class="btn-quiet" type="button" @onclick="() => ResetForm()">Cancel</button> }</div>
+        </EditForm>
+        @if (!string.IsNullOrWhiteSpace(_message)) { <p class="@(_hasError ? "alert-error" : "alert-success")" role="status">@_message</p> }
+    </section>
+
+    <section class="panel events-panel" aria-labelledby="events-title" aria-busy="@_loading">
+        <div class="section-title"><span>02</span><div><p>Database records</p><h2 id="events-title">Upcoming events</h2></div></div>
+        <form class="search-bar" @onsubmit="SearchAsync" @onsubmit:preventDefault><label for="event-search">Search by name or location</label><div><input id="event-search" @bind="_search" placeholder="Search events" /><button class="btn-secondary" type="submit">Search</button></div></form>
+        @if (_loading) { <p class="state-card" role="status">Loading events…</p> }
+        else if (_hasError) { <p class="state-card error" role="alert">@_message</p> }
+        else if (_events.Count == 0) { <div class="state-card"><strong>No events found</strong><span>@(string.IsNullOrWhiteSpace(_search) ? "Create the first event using the form." : "Try a different search, or clear the field.")</span></div> }
+        else { <div class="event-list">@foreach (var item in _events) { <EventCard Event="item" OnEdit="EditEvent" OnDelete="DeleteEventAsync" /> }</div> }
+    </section>
 </div>
 
 @code {
-    private void OnEventUpdated(EventItem? updated)
+    private List<EventItem> _events = [];
+    private EventItem _draft = NewEvent();
+    private string _search = string.Empty;
+    private string _message = string.Empty;
+    private bool _loading = true;
+    private bool _saving;
+    private bool _hasError;
+
+    protected override async Task OnInitializedAsync() => await LoadEventsAsync();
+    private static EventItem NewEvent() => new() { Date = DateTime.Today.AddDays(7), Capacity = 50 };
+
+    private async Task LoadEventsAsync()
     {
-        // In a real app this would persist changes (DB/API call).
-        // Here the in-memory EventService list is already updated by reference,
-        // so this handler mainly exists to show the two-way binding round-trip.
+        _loading = true; _hasError = false;
+        try { _events = await EventService.GetEventsAsync(_search); }
+        catch (Exception) { _hasError = true; _message = "Events could not be loaded. Please try again."; }
+        finally { _loading = false; }
     }
+
+    private async Task SaveEventAsync()
+    {
+        _saving = true; _hasError = false;
+        try { var editing = _draft.Id != 0; await EventService.SaveEventAsync(_draft); _message = editing ? "Event updated." : "Event created."; ResetForm(keepMessage: true); await LoadEventsAsync(); }
+        catch (Exception exception) { _hasError = true; _message = exception.Message; }
+        finally { _saving = false; }
+    }
+
+    private Task SearchAsync() => LoadEventsAsync();
+    private void EditEvent(EventItem item) { _draft = new EventItem { Id=item.Id,Name=item.Name,Description=item.Description,Date=item.Date,Location=item.Location,Capacity=item.Capacity,AttendeesCheckedIn=item.AttendeesCheckedIn }; _message = string.Empty; }
+    private async Task DeleteEventAsync(EventItem item)
+    {
+        if (!await JavaScript.InvokeAsync<bool>("confirm", $"Delete {item.Name}? Its registrations will also be removed.")) return;
+        try { await EventService.DeleteEventAsync(item.Id); _message = "Event deleted."; _hasError = false; if (_draft.Id == item.Id) ResetForm(keepMessage: true); await LoadEventsAsync(); }
+        catch (Exception) { _message = "The event could not be deleted."; _hasError = true; }
+    }
+    private void ResetForm(bool keepMessage = false) { _draft = NewEvent(); if (!keepMessage) _message = string.Empty; }
 }

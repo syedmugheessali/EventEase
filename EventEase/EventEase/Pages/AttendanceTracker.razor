@@ -1,59 +1,12 @@
 @page "/attendance"
 @inject EventService EventService
 
-<PageTitle>EventEase - Attendance Tracker</PageTitle>
-
-<h1>Attendance Tracker</h1>
-<p>Check in attendees as they arrive at each event. Check-ins are blocked once an event reaches capacity.</p>
-
-<table class="attendance-table">
-    <thead>
-        <tr>
-            <th>Event</th>
-            <th>Date</th>
-            <th>Checked In</th>
-            <th>Capacity</th>
-            <th>Action</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var evt in EventService.GetEvents())
-        {
-            <tr>
-                <td>@evt.Name</td>
-                <td>@evt.Date.ToString("MMM d, yyyy")</td>
-                <td>@evt.AttendeesCheckedIn</td>
-                <td>@evt.Capacity</td>
-                <td>
-                    @if (evt.AttendeesCheckedIn >= evt.Capacity)
-                    {
-                        <span class="badge-full">Full</span>
-                    }
-                    else
-                    {
-                        <button class="btn-secondary" @onclick="() => CheckIn(evt.Id)">
-                            Check In Attendee
-                        </button>
-                    }
-                </td>
-            </tr>
-        }
-    </tbody>
-</table>
-
-@if (!string.IsNullOrEmpty(_message))
-{
-    <p class="alert-info">@_message</p>
-}
-
-@code {
-    private string _message = string.Empty;
-
-    private void CheckIn(int eventId)
-    {
-        var success = EventService.CheckInAttendee(eventId);
-        _message = success
-            ? "Attendee checked in successfully."
-            : "This event has reached full capacity.";
-    }
-}
+<PageTitle>Attendance | EventEase</PageTitle>
+<header class="page-heading compact"><div><p class="eyebrow">Live operations</p><h1>Attendance tracker.</h1></div><p>Record arrivals while respecting each event's saved capacity.</p></header>
+<section class="panel" aria-busy="@_loading">
+@if (_loading) { <p class="state-card" role="status">Loading attendance data…</p> }
+else if (_events.Count == 0) { <div class="state-card"><strong>No events to track</strong><span>Create an event to begin recording attendance.</span></div> }
+else { <div class="table-wrap"><table class="attendance-table"><thead><tr><th>Event</th><th>Date</th><th>Checked in</th><th>Capacity</th><th>Action</th></tr></thead><tbody>@foreach (var item in _events) { <tr><td><strong>@item.Name</strong><span>@item.Location</span></td><td>@item.Date.ToString("MMM d, yyyy")</td><td>@item.AttendeesCheckedIn</td><td>@item.Capacity</td><td>@if(item.AttendeesCheckedIn>=item.Capacity){<span class="badge-full">Full</span>}else{<button class="btn-secondary" @onclick="() => CheckInAsync(item.Id)">Check in</button>}</td></tr> }</tbody></table></div> }
+@if (!string.IsNullOrWhiteSpace(_message)) { <p class="@(_error ? "alert-error" : "alert-success")" role="status">@_message</p> }
+</section>
+@code { private List<EventItem> _events=[]; private bool _loading=true; private bool _error; private string _message=""; protected override async Task OnInitializedAsync()=>await LoadAsync(); private async Task LoadAsync(){_loading=true;try{_events=await EventService.GetEventsAsync();_error=false;}catch{_error=true;_message="Attendance data could not be loaded.";}finally{_loading=false;}} private async Task CheckInAsync(int id){try{var saved=await EventService.CheckInAttendeeAsync(id);_message=saved?"Attendee checked in.":"This event is full or no longer available.";_error=!saved;await LoadAsync();}catch{_error=true;_message="The check-in could not be saved.";}} }
